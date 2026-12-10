@@ -402,9 +402,9 @@
 
                     <div id="fb-config-admin-panel" class="space-y-2.5">
                         <p class="text-xs text-slate-600 leading-relaxed">
-                            Tempel objek konfigurasi <strong>Firebase Web App</strong> (<code class="bg-white px-1.5 py-0.5 rounded border border-sky-200 text-sky-800">apiKey, authDomain, projectId, appId</code>) atau format JSON dari Firebase Console → Project Settings.
+                            Terhubung ke project Firebase <strong>rapor-akademik-al-firdaus</strong> secara otomatis. Anda juga dapat memperbarui konfigurasi atau melakukan sinkronisasi paksa kapan saja.
                         </p>
-                        <textarea id="fb-config-input" rows="4" placeholder='{"apiKey": "AIzaSy...", "authDomain": "sekolah-erapor.firebaseapp.com", "projectId": "sekolah-erapor", "storageBucket": "sekolah-erapor.appspot.com", "messagingSenderId": "123456", "appId": "1:123456:web:abcdef"}' class="w-full bg-white border border-sky-200 rounded-xl p-2.5 font-mono text-xs outline-none focus:border-sky-500"></textarea>
+                        <textarea id="fb-config-input" rows="4" placeholder='{"apiKey": "AIzaSy...", "authDomain": "rapor-akademik-al-firdaus.firebaseapp.com", "projectId": "rapor-akademik-al-firdaus", ...}' class="w-full bg-white border border-sky-200 rounded-xl p-2.5 font-mono text-xs outline-none focus:border-sky-500"></textarea>
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex flex-wrap items-center gap-2">
                                 <button type="button" onclick="saveAndConnectFirebase()" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs flex items-center gap-1.5 transition">
@@ -414,12 +414,12 @@
                                     <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Paksa Upload ke Cloud
                                 </button>
                             </div>
-                            <button type="button" onclick="disconnectFirebase()" class="text-xs font-semibold text-rose-600 hover:underline">Putuskan Koneksi</button>
+                            <button type="button" onclick="resetDefaultFirebase()" class="text-xs font-semibold text-slate-600 hover:text-sky-700 underline">Pulihkan Config Bawaan</button>
                         </div>
                     </div>
 
                     <div id="fb-config-nonadmin-note" class="hidden text-xs text-slate-600 bg-white/80 border border-sky-200 rounded-xl p-3">
-                        Pengaturan koneksi Firebase dikelola oleh <strong>Administrator Sekolah</strong>. Setiap perubahan nilai yang Anda lakukan akan otomatis tersimpan ke Cloud apabila status koneksi aktif.
+                        Aplikasi sudah terhubung ke database Cloud sekolah (<strong>rapor-akademik-al-firdaus</strong>). Setiap perubahan nilai yang Anda lakukan akan otomatis tersimpan ke Cloud apabila status koneksi aktif.
                     </div>
                 </div>
 
@@ -1168,6 +1168,16 @@
             };
         }
 
+        // Konfigurasi Firebase Resmi SMP IT & SMA IT Al Firdaus
+        const DEFAULT_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyDGmK23qKUgF_DfIC3jJZQlguGNInAOrNk",
+            authDomain: "rapor-akademik-al-firdaus.firebaseapp.com",
+            projectId: "rapor-akademik-al-firdaus",
+            storageBucket: "rapor-akademik-al-firdaus.firebasestorage.app",
+            messagingSenderId: "246401952550",
+            appId: "1:246401952550:web:1600b6472b000a489d6fe7"
+        };
+
         const STORAGE_KEY = "erapor_simple_v5";
         const FB_CONFIG_KEY = "erapor_firebase_config_v1";
         const ARCHIVE_LOCAL_KEY = "erapor_archives_v1";
@@ -1184,7 +1194,7 @@
         let fbSyncTimer = null;
         let isApplyingRemoteUpdate = false;
         let lastRemoteUpdatedAt = 0;
-        let fbStatus = { connected: false, syncing: false, label: "Lokal (Offline)", error: "" };
+        let fbStatus = { connected: false, syncing: false, label: "Menghubungkan...", error: "" };
 
         function normalizeStateShape(parsed) {
             if (!parsed || !Array.isArray(parsed.classes) || parsed.classes.length !== 6) return null;
@@ -1276,7 +1286,7 @@
             let dotClass = "bg-amber-500";
             let textLabel = "Cloud & Arsip";
             let modalBadgeClass = "bg-amber-100 text-amber-800";
-            let modalText = "Mode Lokal (Belum terhubung Firebase)";
+            let modalText = "Menghubungkan ke Cloud...";
 
             if (fbStatus.connected) {
                 if (fbStatus.syncing) {
@@ -1288,7 +1298,7 @@
                     dotClass = "bg-emerald-500";
                     textLabel = "Tersimpan Cloud";
                     modalBadgeClass = "bg-emerald-100 text-emerald-800";
-                    modalText = "Terhubung & Tersinkron Otomatis (Realtime)";
+                    modalText = "Terhubung & Tersinkron Otomatis (rapor-akademik-al-firdaus)";
                 }
             } else if (fbStatus.error) {
                 dotClass = "bg-rose-500";
@@ -1311,7 +1321,6 @@
         function parseFirebaseConfigInput(rawStr) {
             if (!rawStr || !rawStr.trim()) return null;
             let cleaned = rawStr.trim();
-            // Izinkan user mem-paste langsung blok JS `const firebaseConfig = { ... };`
             const firstBrace = cleaned.indexOf("{");
             const lastBrace = cleaned.lastIndexOf("}");
             if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
@@ -1320,7 +1329,6 @@
             try {
                 return JSON.parse(cleaned);
             } catch (e) {
-                // Konversi object literal JS tanpa tanda kutip pada key menjadi JSON valid
                 try {
                     const jsonified = cleaned
                         .replace(/(['"])?([a-zA-Z0-9_]+)(['"])?\s*:/g, '"$2":')
@@ -1333,12 +1341,19 @@
             }
         }
 
-        function initFirebaseFromStoredConfig() {
-            let cfg = null;
+        function getActiveFirebaseConfig() {
             try {
                 const raw = localStorage.getItem(FB_CONFIG_KEY);
-                if (raw) cfg = JSON.parse(raw);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+                }
             } catch (e) {}
+            return DEFAULT_FIREBASE_CONFIG;
+        }
+
+        function initFirebaseFromStoredConfig() {
+            const cfg = getActiveFirebaseConfig();
             if (cfg && cfg.apiKey && cfg.projectId) {
                 connectFirebaseWithConfig(cfg, true);
             } else {
@@ -1395,7 +1410,6 @@
                                     state.classes = remote.classes;
                                     saveState(true);
                                     if (state.currentUser && !state.isPreview) {
-                                        // Jangan ganggu pengguna jika sedang mengetik di input aktif
                                         const activeTag = document.activeElement?.tagName;
                                         if (activeTag !== "INPUT" && activeTag !== "TEXTAREA") {
                                             renderApp();
@@ -1425,7 +1439,6 @@
                         querySnap.forEach(doc => {
                             cloudArcs.push({ id: doc.id, ...doc.data() });
                         });
-                        // Gabungkan arsip cloud dan arsip lokal tanpa duplikasi
                         const mergedMap = new Map();
                         localArchives.forEach(a => mergedMap.set(a.id, a));
                         cloudArcs.forEach(a => mergedMap.set(a.id, a));
@@ -1451,7 +1464,6 @@
             fbStatus.syncing = true;
             updateCloudStatusUI();
             clearTimeout(fbSyncTimer);
-            // Debounce 700ms agar pengetikan cepat tidak membebani kuota & UI tetap ultra-responsif
             fbSyncTimer = setTimeout(() => {
                 pushStateToFirestoreNow();
             }, 700);
@@ -1499,8 +1511,11 @@
 
         function forcePushToFirebase() {
             if (!fbDb) {
-                toast("Hubungkan Firebase terlebih dahulu.");
-                return;
+                initFirebaseFromStoredConfig();
+                if (!fbDb) {
+                    toast("Menghubungkan ke Cloud...");
+                    return;
+                }
             }
             fbStatus.syncing = true;
             updateCloudStatusUI();
@@ -1508,16 +1523,11 @@
             toast("Seluruh data kelas sedang diunggah ke Cloud...");
         }
 
-        function disconnectFirebase() {
+        function resetDefaultFirebase() {
             if (state.currentUser?.role !== "admin") return;
             localStorage.removeItem(FB_CONFIG_KEY);
-            if (fbUnsubscribeMain) { fbUnsubscribeMain(); fbUnsubscribeMain = null; }
-            if (fbUnsubscribeArchives) { fbUnsubscribeArchives(); fbUnsubscribeArchives = null; }
-            fbDb = null;
-            fbStatus = { connected: false, syncing: false, label: "Lokal", error: "" };
-            document.getElementById("fb-config-input").value = "";
-            updateCloudStatusUI();
-            toast("Koneksi Firebase diputus. Data tetap aman tersimpan di browser.");
+            document.getElementById("fb-config-input").value = JSON.stringify(DEFAULT_FIREBASE_CONFIG, null, 2);
+            connectFirebaseWithConfig(DEFAULT_FIREBASE_CONFIG, false);
         }
 
         // =========================================================================
@@ -1530,12 +1540,10 @@
             if (adminPanel) adminPanel.classList.toggle("hidden", !isAdmin);
             if (nonAdminNote) nonAdminNote.classList.toggle("hidden", isAdmin);
 
-            try {
-                const savedCfg = localStorage.getItem(FB_CONFIG_KEY);
-                if (savedCfg && document.getElementById("fb-config-input")) {
-                    document.getElementById("fb-config-input").value = JSON.stringify(JSON.parse(savedCfg), null, 2);
-                }
-            } catch (e) {}
+            const activeCfg = getActiveFirebaseConfig();
+            if (activeCfg && document.getElementById("fb-config-input")) {
+                document.getElementById("fb-config-input").value = JSON.stringify(activeCfg, null, 2);
+            }
 
             const sampleCls = state.classes[0];
             if (sampleCls) {
@@ -1671,7 +1679,6 @@
             const arc = localArchives.find(a => a.id === archiveId);
             if (!arc || !Array.isArray(arc.classes)) return;
 
-            // Simpan backup otomatis sebelum menimpa
             const autoGuardId = `arc_autobackup_${Date.now()}`;
             localArchives.unshift({
                 id: autoGuardId,
@@ -2194,7 +2201,6 @@
             const isWaka = role === "waka";
             const isWaliKelas = role === "walikelas";
 
-            // Pastikan Wali Kelas selalu terkunci pada kelasnya sendiri
             if (isWaliKelas) {
                 const assignedIdx = Number(state.currentUser.classIdx ?? 0);
                 state.activeClassIdx = assignedIdx;
@@ -2318,7 +2324,6 @@
             document.getElementById("ws-class-title").textContent = `${cls.title} (${cls.students.length} Siswa)`;
             renderHeaderStudentDropdown();
 
-            // Sembunyikan tombol edit header jika mode pantau Waka Kurikulum atau kelas dikunci Admin
             const btnEditSt = document.getElementById("btn-ws-edit-students");
             const btnSchoolInfo = document.getElementById("btn-ws-school-info");
             const btnPasteMapel = document.getElementById("btn-ws-paste-mapel");
@@ -2356,7 +2361,6 @@
                     renderLegerSection();
                 }
 
-                // Terapkan kunci input jika mode read-only (Waka Kurikulum / Kelas Dikunci Admin)
                 applyReadOnlyLockToEditor(readOnly);
             }
         }
@@ -2366,7 +2370,6 @@
             if (!container) return;
             const fields = container.querySelectorAll("main input, main textarea, main select");
             fields.forEach(el => {
-                // Jangan kunci input search & select pagination
                 if (el.closest("#rapor-umum-mapel-toolbar") || el.closest(".leger-top-toolbar")) return;
                 el.disabled = readOnly;
                 if (readOnly) el.classList.add("bg-slate-50", "cursor-not-allowed");
@@ -3648,15 +3651,11 @@
                     const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
                     let dataRows = rows.filter(r => r && r.some(cell => cell !== null && cell !== undefined && String(cell).trim() !== ""));
                     if (dataRows.length && String(dataRows[0].join(" ")).toLowerCase().includes("nilai")) {
-                        dataRows.shift(); // Buang baris header
+                        dataRows.shift();
                     }
 
                     let count = 0;
                     dataRows.forEach((r, rowIdx) => {
-                        // Deteksi format kolom:
-                        // Format 5 kolom: [No, NIS, Nama, Nilai, Deskripsi]
-                        // Format 4 kolom: [NIS, Nama, Nilai, Deskripsi]
-                        // Format 2 kolom: [Nilai, Deskripsi]
                         let nisVal = "", namaVal = "", scoreVal = "", descVal = "";
                         if (r.length >= 4 && isNaN(Number(r[2])) && String(r[2]).trim() !== "") {
                             nisVal = String(r[1] || "").trim();
@@ -3673,7 +3672,6 @@
                             descVal = r[1] !== undefined && r[1] !== null ? String(r[1]).trim() : "";
                         }
 
-                        // Cocokkan berdasarkan NIS atau Nama, atau fallback ke urutan baris
                         let targetSt = null;
                         if (nisVal || namaVal) {
                             targetSt = cls.students.find(s => (nisVal && s.nis === nisVal) || (namaVal && s.nama.toLowerCase() === namaVal));
@@ -3689,7 +3687,6 @@
                             const isEmpty = oldVal === "";
                             const isDifferent = scoreVal !== "" && oldVal !== scoreVal;
 
-                            // Hanya perbarui jika nilai saat ini masih kosong atau nilai baru berbeda dari nilai lama
                             if (isEmpty || isDifferent) {
                                 if (scoreVal !== "") m.nilai = scoreVal;
                                 m.deskripsi = descVal !== ""
@@ -3999,16 +3996,17 @@
             const ws = XLSX.utils.aoa_to_sheet(rows);
             XLSX.utils.book_append_sheet(wb, ws, `Leger_${cls.kelasLabel}`);
             XLSX.writeFile(wb, `Leger_${cls.title.replace(/\s+/g, '_')}.xlsx`);
-            toast("File Excel berhasil diunduh!");
+            toast("File Excel Leger berhasil diunduh!");
         }
 
         function exportBackupJSON() {
             const blob = new Blob([JSON.stringify(state)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
-            a.href = URL.createObjectURL(blob);
-            a.download = `Backup_Rapor_6Kelas.json`;
+            a.href = url;
+            a.download = `Backup_E_Rapor_${new Date().toISOString().slice(0, 10)}.json`;
             a.click();
-            toast("File cadangan berhasil diunduh!");
+            URL.revokeObjectURL(url);
         }
 
         function importBackupJSON(event) {
@@ -4019,30 +4017,31 @@
                 try {
                     const parsed = JSON.parse(e.target.result);
                     if (parsed && Array.isArray(parsed.classes) && parsed.classes.length === 6) {
+                        const loggedUser = state.currentUser;
                         state = parsed;
-                        state.activeClassIdx = null;
+                        state.currentUser = loggedUser;
                         saveState();
                         renderApp();
-                        toast("Data 6 kelas berhasil dipulihkan!");
+                        toast("Data backup berhasil dipulihkan!");
                     }
-                } catch (err) { toast("File cadangan tidak valid."); }
+                } catch (err) { toast("File backup tidak valid."); }
             };
             reader.readAsText(file);
         }
 
+        let toastTimer;
         function toast(msg) {
             const el = document.getElementById("toast");
             document.getElementById("toast-msg").textContent = msg;
             el.classList.remove("translate-y-20", "opacity-0");
-            setTimeout(() => el.classList.add("translate-y-20", "opacity-0"), 2500);
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add("translate-y-20", "opacity-0"), 2600);
         }
 
-        window.addEventListener("DOMContentLoaded", () => {
-            renderApp();
-            initSidebarResizer();
-            // Inisialisasi Firebase di background agar halaman terbuka instan (fast loading)
-            setTimeout(initFirebaseFromStoredConfig, 50);
-        });
+        // Inisialisasi Aplikasi, Resizer Sidebar & Koneksi Cloud Firebase Otomatis
+        initSidebarResizer();
+        initFirebaseFromStoredConfig();
+        renderApp();
     </script>
 </body>
 </html>
