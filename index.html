@@ -12,8 +12,14 @@
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Google Fonts -->
+    <!-- Preconnect & Google Fonts untuk Fast Loading -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Firebase SDK (App & Firestore Compat untuk Cloud Sync & Arsip) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
     <style>
         body {
@@ -368,6 +374,123 @@
     </div>
 
     <!-- ===================================================================== -->
+    <!-- MODAL 6: CLOUD FIREBASE & ARSIP SEMESTER / TAHUN PELAJARAN            -->
+    <!-- ===================================================================== -->
+    <div id="modal-cloud-archive" class="no-print fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-4xl w-full p-5 sm:p-6 shadow-xl border border-slate-200 flex flex-col max-h-[92vh]">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
+                <div>
+                    <h3 class="font-bold text-base text-slate-900 flex items-center gap-2">
+                        <i data-lucide="cloud" class="w-5 h-5 text-sky-600"></i>
+                        <span>Sinkronisasi Cloud Firebase & Arsip Semester / Tahun</span>
+                    </h3>
+                    <p class="text-xs text-slate-500">Simpan data otomatis ke Cloud agar bisa diakses kapan saja & di mana saja, serta kelola arsip per semester/tahun.</p>
+                </div>
+                <button onclick="closeModal('modal-cloud-archive')" class="text-slate-400 hover:text-slate-700 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <div class="overflow-y-auto space-y-5 pr-1 flex-1">
+                <!-- Bagian 1: Status & Konfigurasi Firebase -->
+                <div class="bg-sky-50/70 border border-sky-200 rounded-2xl p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span id="fb-modal-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                            <span class="text-xs font-extrabold text-sky-950 uppercase tracking-wide">1. Koneksi Database Cloud (Firebase Firestore)</span>
+                        </div>
+                        <span id="fb-modal-status-text" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">Mode Offline / Belum Dikonfigurasi</span>
+                    </div>
+
+                    <div id="fb-config-admin-panel" class="space-y-2.5">
+                        <p class="text-xs text-slate-600 leading-relaxed">
+                            Tempel objek konfigurasi <strong>Firebase Web App</strong> (<code class="bg-white px-1.5 py-0.5 rounded border border-sky-200 text-sky-800">apiKey, authDomain, projectId, appId</code>) atau format JSON dari Firebase Console → Project Settings.
+                        </p>
+                        <textarea id="fb-config-input" rows="4" placeholder='{"apiKey": "AIzaSy...", "authDomain": "sekolah-erapor.firebaseapp.com", "projectId": "sekolah-erapor", "storageBucket": "sekolah-erapor.appspot.com", "messagingSenderId": "123456", "appId": "1:123456:web:abcdef"}' class="w-full bg-white border border-sky-200 rounded-xl p-2.5 font-mono text-xs outline-none focus:border-sky-500"></textarea>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" onclick="saveAndConnectFirebase()" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs flex items-center gap-1.5 transition">
+                                    <i data-lucide="plug-zap" class="w-3.5 h-3.5"></i> Hubungkan & Sinkronkan Sekarang
+                                </button>
+                                <button type="button" onclick="forcePushToFirebase()" class="bg-white hover:bg-sky-100 text-sky-800 border border-sky-300 text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition">
+                                    <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Paksa Upload ke Cloud
+                                </button>
+                            </div>
+                            <button type="button" onclick="disconnectFirebase()" class="text-xs font-semibold text-rose-600 hover:underline">Putuskan Koneksi</button>
+                        </div>
+                    </div>
+
+                    <div id="fb-config-nonadmin-note" class="hidden text-xs text-slate-600 bg-white/80 border border-sky-200 rounded-xl p-3">
+                        Pengaturan koneksi Firebase dikelola oleh <strong>Administrator Sekolah</strong>. Setiap perubahan nilai yang Anda lakukan akan otomatis tersimpan ke Cloud apabila status koneksi aktif.
+                    </div>
+                </div>
+
+                <!-- Bagian 2: Buat Arsip Baru (Semester / Tahun Pelajaran) -->
+                <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold text-emerald-950 uppercase tracking-wide flex items-center gap-1.5">
+                            <i data-lucide="archive" class="w-4 h-4 text-emerald-600"></i> 2. Arsipkan Data Semester & Tahun Pelajaran Saat Ini
+                        </span>
+                        <span class="text-[11px] text-emerald-800 font-semibold">Tersimpan di Cloud & Perangkat</span>
+                    </div>
+                    <p class="text-xs text-slate-600">
+                        Simpan salinan permanen seluruh nilai, deskripsi, sikap, dan leger ke-6 kelas untuk semester/tahun berjalan sebelum berpindah ke semester baru atau kenaikan kelas.
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
+                        <div class="sm:col-span-4">
+                            <label class="font-semibold text-slate-600 block mb-1">Tahun Pelajaran</label>
+                            <input type="text" id="arc-tahun" placeholder="Contoh: 2026/2027" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-semibold outline-none focus:border-emerald-500">
+                        </div>
+                        <div class="sm:col-span-4">
+                            <label class="font-semibold text-slate-600 block mb-1">Semester</label>
+                            <select id="arc-semester" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-semibold outline-none focus:border-emerald-500">
+                                <option value="1 (Ganjil)">Semester 1 (Ganjil)</option>
+                                <option value="2 (Genap)">Semester 2 (Genap)</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-4">
+                            <label class="font-semibold text-slate-600 block mb-1">Label / Keterangan Arsip</label>
+                            <input type="text" id="arc-label" placeholder="Contoh: Rapor Akhir Ganjil" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="arc-reset-after" class="rounded border-slate-300 text-emerald-600">
+                            <span>Setelah diarsipkan, siapkan lembaran kosong untuk semester berikutnya (data siswa tetap)</span>
+                        </label>
+                        <button type="button" onclick="createSemesterArchive()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs flex items-center gap-1.5 transition">
+                            <i data-lucide="archive" class="w-3.5 h-3.5"></i> Simpan Arsip Sekarang
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Bagian 3: Daftar Arsip Semester & Tahun Pelajaran -->
+                <div class="space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold text-slate-800 uppercase tracking-wide">3. Daftar Arsip Tersimpan (<span id="arc-total-count">0</span> Arsip)</span>
+                        <div class="flex items-center gap-2">
+                            <select id="arc-filter-tahun" onchange="renderArchiveList()" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none">
+                                <option value="">Semua Tahun Pelajaran</option>
+                            </select>
+                            <select id="arc-filter-semester" onchange="renderArchiveList()" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none">
+                                <option value="">Semua Semester</option>
+                                <option value="1 (Ganjil)">Semester 1 (Ganjil)</option>
+                                <option value="2 (Genap)">Semester 2 (Genap)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="archive-list-container" class="space-y-2.5">
+                        <!-- Dirender via JS -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-end pt-3 mt-3 border-t border-slate-100">
+                <button onclick="closeModal('modal-cloud-archive')" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-5 py-2.5 rounded-xl transition">Tutup</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
     <!-- MODAL 4: MANAJEMEN AKUN (KHUSUS ADMINISTRATOR)                        -->
     <!-- ===================================================================== -->
     <div id="modal-accounts" class="no-print fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -575,6 +698,11 @@
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-cloud-archive-cls" onclick="openCloudArchiveModal()" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 transition" title="Status Cloud & Arsip Semester/Tahun">
+                    <span id="cloud-dot-cls" class="w-2 h-2 rounded-full bg-amber-500"></span>
+                    <i data-lucide="cloud" class="w-3.5 h-3.5"></i>
+                    <span id="cloud-label-cls">Cloud & Arsip</span>
+                </button>
                 <button id="btn-open-monitoring-cls" onclick="openMonitoringModal()" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-xs transition">
                     <i data-lucide="activity" class="w-3.5 h-3.5"></i> Monitoring & Catatan Kelas
                 </button>
@@ -649,6 +777,11 @@
                 <div class="flex flex-wrap items-center justify-start sm:justify-end gap-1.5">
                     <!-- Grup Manajemen & Administrasi -->
                     <div class="flex flex-wrap items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70">
+                        <button id="btn-cloud-archive-ws" onclick="openCloudArchiveModal()" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap" title="Status Cloud & Arsip Semester/Tahun">
+                            <span id="cloud-dot-ws" class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
+                            <i data-lucide="cloud" class="w-3.5 h-3.5 shrink-0"></i>
+                            <span id="cloud-label-ws">Cloud & Arsip</span>
+                        </button>
                         <button id="btn-open-monitoring-ws" onclick="openMonitoringModal()" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap">
                             <i data-lucide="activity" class="w-3.5 h-3.5 shrink-0"></i> <span>Monitoring</span>
                         </button>
@@ -1036,35 +1169,559 @@
         }
 
         const STORAGE_KEY = "erapor_simple_v5";
+        const FB_CONFIG_KEY = "erapor_firebase_config_v1";
+        const ARCHIVE_LOCAL_KEY = "erapor_archives_v1";
+        const SESSION_USER_KEY = "erapor_session_user_v1";
+
         let state = loadState();
+        let localArchives = loadLocalArchives();
+
+        // Firebase Runtime State
+        let fbApp = null;
+        let fbDb = null;
+        let fbUnsubscribeMain = null;
+        let fbUnsubscribeArchives = null;
+        let fbSyncTimer = null;
+        let isApplyingRemoteUpdate = false;
+        let lastRemoteUpdatedAt = 0;
+        let fbStatus = { connected: false, syncing: false, label: "Lokal (Offline)", error: "" };
+
+        function normalizeStateShape(parsed) {
+            if (!parsed || !Array.isArray(parsed.classes) || parsed.classes.length !== 6) return null;
+            if (!Array.isArray(parsed.accounts) || !parsed.accounts.length) {
+                parsed.accounts = initDefaultState().accounts;
+            }
+            parsed.classes.forEach(c => {
+                if (!Array.isArray(c.notes)) c.notes = [];
+                if (c.locked === undefined) c.locked = false;
+                if (!Array.isArray(c.students)) c.students = [];
+            });
+            if (!parsed.activeSection) parsed.activeSection = "rapor-umum";
+            return parsed;
+        }
 
         function loadState() {
+            let sessionUser = null;
+            try {
+                const rawUser = sessionStorage.getItem(SESSION_USER_KEY);
+                if (rawUser) sessionUser = JSON.parse(rawUser);
+            } catch (e) {}
+
             try {
                 const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("erapor_simple_v4");
                 if (raw) {
-                    const parsed = JSON.parse(raw);
-                    if (parsed && Array.isArray(parsed.classes) && parsed.classes.length === 6) {
-                        if (!Array.isArray(parsed.accounts) || !parsed.accounts.length) {
-                            parsed.accounts = initDefaultState().accounts;
-                        }
-                        if (parsed.currentUser === undefined) parsed.currentUser = null;
-                        parsed.classes.forEach(c => {
-                            if (!Array.isArray(c.notes)) c.notes = [];
-                            if (c.locked === undefined) c.locked = false;
-                        });
+                    const parsed = normalizeStateShape(JSON.parse(raw));
+                    if (parsed) {
+                        parsed.currentUser = sessionUser || parsed.currentUser || null;
                         parsed.isPreview = false;
-                        if (!parsed.activeSection) parsed.activeSection = "rapor-umum";
                         return parsed;
                     }
                 }
             } catch (e) {}
             const def = initDefaultState();
             def.classes.forEach(c => { c.notes = []; c.locked = false; });
+            def.currentUser = sessionUser;
             return def;
         }
 
-        function saveState() {
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+        function loadLocalArchives() {
+            try {
+                const raw = localStorage.getItem(ARCHIVE_LOCAL_KEY);
+                const arr = raw ? JSON.parse(raw) : [];
+                return Array.isArray(arr) ? arr : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveLocalArchives() {
+            try { localStorage.setItem(ARCHIVE_LOCAL_KEY, JSON.stringify(localArchives)); } catch (e) {}
+        }
+
+        function saveState(skipCloud = false) {
+            try {
+                if (state.currentUser) {
+                    sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(state.currentUser));
+                } else {
+                    sessionStorage.removeItem(SESSION_USER_KEY);
+                }
+            } catch (e) {}
+
+            try {
+                const persistObj = {
+                    accounts: state.accounts,
+                    classes: state.classes,
+                    paperSize: state.paperSize,
+                    updatedAt: Date.now()
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(persistObj));
+            } catch (e) {}
+
+            if (!skipCloud && !isApplyingRemoteUpdate && fbDb && fbStatus.connected) {
+                scheduleCloudSync();
+            }
+        }
+
+        // =========================================================================
+        // 0B. INTEGRASI FIREBASE FIRESTORE (AUTO-SYNC REALTIME & ARSIP SEMESTER/TAHUN)
+        // =========================================================================
+        function updateCloudStatusUI() {
+            const dotCls = document.getElementById("cloud-dot-cls");
+            const lblCls = document.getElementById("cloud-label-cls");
+            const dotWs = document.getElementById("cloud-dot-ws");
+            const lblWs = document.getElementById("cloud-label-ws");
+            const modalDot = document.getElementById("fb-modal-status-dot");
+            const modalTxt = document.getElementById("fb-modal-status-text");
+
+            let dotClass = "bg-amber-500";
+            let textLabel = "Cloud & Arsip";
+            let modalBadgeClass = "bg-amber-100 text-amber-800";
+            let modalText = "Mode Lokal (Belum terhubung Firebase)";
+
+            if (fbStatus.connected) {
+                if (fbStatus.syncing) {
+                    dotClass = "bg-sky-500 animate-pulse";
+                    textLabel = "Menyimpan...";
+                    modalBadgeClass = "bg-sky-100 text-sky-800";
+                    modalText = "Menyinkronkan ke Cloud...";
+                } else {
+                    dotClass = "bg-emerald-500";
+                    textLabel = "Tersimpan Cloud";
+                    modalBadgeClass = "bg-emerald-100 text-emerald-800";
+                    modalText = "Terhubung & Tersinkron Otomatis (Realtime)";
+                }
+            } else if (fbStatus.error) {
+                dotClass = "bg-rose-500";
+                textLabel = "Gagal Sync";
+                modalBadgeClass = "bg-rose-100 text-rose-800";
+                modalText = `Error: ${fbStatus.error}`;
+            }
+
+            if (dotCls) dotCls.className = `w-2 h-2 rounded-full ${dotClass}`;
+            if (lblCls) lblCls.textContent = textLabel;
+            if (dotWs) dotWs.className = `w-2 h-2 rounded-full ${dotClass} shrink-0`;
+            if (lblWs) lblWs.textContent = textLabel;
+            if (modalDot) modalDot.className = `w-2.5 h-2.5 rounded-full ${dotClass}`;
+            if (modalTxt) {
+                modalTxt.className = `text-[11px] font-bold px-2.5 py-0.5 rounded-full ${modalBadgeClass}`;
+                modalTxt.textContent = modalText;
+            }
+        }
+
+        function parseFirebaseConfigInput(rawStr) {
+            if (!rawStr || !rawStr.trim()) return null;
+            let cleaned = rawStr.trim();
+            // Izinkan user mem-paste langsung blok JS `const firebaseConfig = { ... };`
+            const firstBrace = cleaned.indexOf("{");
+            const lastBrace = cleaned.lastIndexOf("}");
+            if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+                cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+            }
+            try {
+                return JSON.parse(cleaned);
+            } catch (e) {
+                // Konversi object literal JS tanpa tanda kutip pada key menjadi JSON valid
+                try {
+                    const jsonified = cleaned
+                        .replace(/(['"])?([a-zA-Z0-9_]+)(['"])?\s*:/g, '"$2":')
+                        .replace(/'/g, '"')
+                        .replace(/,\s*}/g, '}');
+                    return JSON.parse(jsonified);
+                } catch (e2) {
+                    return null;
+                }
+            }
+        }
+
+        function initFirebaseFromStoredConfig() {
+            let cfg = null;
+            try {
+                const raw = localStorage.getItem(FB_CONFIG_KEY);
+                if (raw) cfg = JSON.parse(raw);
+            } catch (e) {}
+            if (cfg && cfg.apiKey && cfg.projectId) {
+                connectFirebaseWithConfig(cfg, true);
+            } else {
+                updateCloudStatusUI();
+            }
+        }
+
+        function connectFirebaseWithConfig(cfg, silent = false) {
+            if (typeof firebase === "undefined") {
+                fbStatus = { connected: false, syncing: false, label: "SDK Offline", error: "SDK Firebase belum termuat" };
+                updateCloudStatusUI();
+                return false;
+            }
+            try {
+                if (fbUnsubscribeMain) { fbUnsubscribeMain(); fbUnsubscribeMain = null; }
+                if (fbUnsubscribeArchives) { fbUnsubscribeArchives(); fbUnsubscribeArchives = null; }
+
+                const appName = "erapor_alfirdaus_" + (cfg.projectId || "default");
+                const existing = firebase.apps.find(a => a.name === appName);
+                fbApp = existing ? existing : firebase.initializeApp(cfg, appName);
+                fbDb = firebase.firestore(fbApp);
+
+                // Aktifkan offline persistence agar tetap super cepat & anti-error saat sinyal putus
+                fbDb.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+
+                fbStatus = { connected: true, syncing: true, label: "Menghubungkan...", error: "" };
+                updateCloudStatusUI();
+
+                const docRef = fbDb.collection("erapor_alfirdaus").doc("active_workspace");
+
+                // Listener realtime dengan perlindungan anti-loop & non-blocking UI
+                fbUnsubscribeMain = docRef.onSnapshot((snap) => {
+                    fbStatus.connected = true;
+                    fbStatus.syncing = false;
+                    fbStatus.error = "";
+                    updateCloudStatusUI();
+
+                    if (snap.exists) {
+                        const remote = snap.data();
+                        if (remote && Array.isArray(remote.classes) && remote.classes.length === 6) {
+                            const remoteTs = Number(remote.updatedAt || 0);
+                            if (remoteTs > lastRemoteUpdatedAt) {
+                                lastRemoteUpdatedAt = remoteTs;
+                                isApplyingRemoteUpdate = true;
+                                try {
+                                    if (Array.isArray(remote.accounts) && remote.accounts.length) {
+                                        state.accounts = remote.accounts;
+                                    }
+                                    remote.classes.forEach(c => {
+                                        if (!Array.isArray(c.notes)) c.notes = [];
+                                        if (c.locked === undefined) c.locked = false;
+                                        if (!Array.isArray(c.students)) c.students = [];
+                                    });
+                                    state.classes = remote.classes;
+                                    saveState(true);
+                                    if (state.currentUser && !state.isPreview) {
+                                        // Jangan ganggu pengguna jika sedang mengetik di input aktif
+                                        const activeTag = document.activeElement?.tagName;
+                                        if (activeTag !== "INPUT" && activeTag !== "TEXTAREA") {
+                                            renderApp();
+                                        }
+                                    }
+                                } finally {
+                                    isApplyingRemoteUpdate = false;
+                                }
+                            }
+                        }
+                    } else {
+                        // Dokumen belum ada di Firestore -> unggah state awal secara otomatis
+                        pushStateToFirestoreNow();
+                    }
+                }, (err) => {
+                    fbStatus.connected = false;
+                    fbStatus.syncing = false;
+                    fbStatus.error = err.code || "Koneksi Firestore gagal";
+                    updateCloudStatusUI();
+                });
+
+                // Listener koleksi arsip semester/tahun
+                fbUnsubscribeArchives = fbDb.collection("erapor_alfirdaus_archives")
+                    .orderBy("createdAt", "desc")
+                    .onSnapshot((querySnap) => {
+                        const cloudArcs = [];
+                        querySnap.forEach(doc => {
+                            cloudArcs.push({ id: doc.id, ...doc.data() });
+                        });
+                        // Gabungkan arsip cloud dan arsip lokal tanpa duplikasi
+                        const mergedMap = new Map();
+                        localArchives.forEach(a => mergedMap.set(a.id, a));
+                        cloudArcs.forEach(a => mergedMap.set(a.id, a));
+                        localArchives = Array.from(mergedMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                        saveLocalArchives();
+                        if (!document.getElementById("modal-cloud-archive").classList.contains("hidden")) {
+                            renderArchiveList();
+                        }
+                    }, () => {});
+
+                if (!silent) toast("Berhasil terhubung ke Cloud Firebase!");
+                return true;
+            } catch (e) {
+                fbStatus = { connected: false, syncing: false, label: "Gagal", error: e.message || "Config tidak valid" };
+                updateCloudStatusUI();
+                if (!silent) toast("Gagal menghubungkan Firebase. Periksa format konfigurasi.");
+                return false;
+            }
+        }
+
+        function scheduleCloudSync() {
+            if (!fbDb || !fbStatus.connected) return;
+            fbStatus.syncing = true;
+            updateCloudStatusUI();
+            clearTimeout(fbSyncTimer);
+            // Debounce 700ms agar pengetikan cepat tidak membebani kuota & UI tetap ultra-responsif
+            fbSyncTimer = setTimeout(() => {
+                pushStateToFirestoreNow();
+            }, 700);
+        }
+
+        function pushStateToFirestoreNow() {
+            if (!fbDb) return;
+            const nowTs = Date.now();
+            lastRemoteUpdatedAt = nowTs;
+            const payload = {
+                accounts: state.accounts,
+                classes: state.classes,
+                updatedAt: nowTs,
+                updatedBy: state.currentUser ? state.currentUser.name : "System"
+            };
+            fbDb.collection("erapor_alfirdaus").doc("active_workspace")
+                .set(payload, { merge: true })
+                .then(() => {
+                    fbStatus.connected = true;
+                    fbStatus.syncing = false;
+                    fbStatus.error = "";
+                    updateCloudStatusUI();
+                })
+                .catch((err) => {
+                    fbStatus.syncing = false;
+                    fbStatus.error = err.code || "Gagal menulis ke Cloud";
+                    updateCloudStatusUI();
+                });
+        }
+
+        function saveAndConnectFirebase() {
+            if (state.currentUser?.role !== "admin") {
+                toast("Hanya Administrator yang dapat mengubah konfigurasi Firebase.");
+                return;
+            }
+            const raw = document.getElementById("fb-config-input").value;
+            const cfg = parseFirebaseConfigInput(raw);
+            if (!cfg || !cfg.apiKey || !cfg.projectId) {
+                toast("Format konfigurasi Firebase tidak valid. Pastikan berisi apiKey & projectId.");
+                return;
+            }
+            localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(cfg));
+            connectFirebaseWithConfig(cfg, false);
+        }
+
+        function forcePushToFirebase() {
+            if (!fbDb) {
+                toast("Hubungkan Firebase terlebih dahulu.");
+                return;
+            }
+            fbStatus.syncing = true;
+            updateCloudStatusUI();
+            pushStateToFirestoreNow();
+            toast("Seluruh data kelas sedang diunggah ke Cloud...");
+        }
+
+        function disconnectFirebase() {
+            if (state.currentUser?.role !== "admin") return;
+            localStorage.removeItem(FB_CONFIG_KEY);
+            if (fbUnsubscribeMain) { fbUnsubscribeMain(); fbUnsubscribeMain = null; }
+            if (fbUnsubscribeArchives) { fbUnsubscribeArchives(); fbUnsubscribeArchives = null; }
+            fbDb = null;
+            fbStatus = { connected: false, syncing: false, label: "Lokal", error: "" };
+            document.getElementById("fb-config-input").value = "";
+            updateCloudStatusUI();
+            toast("Koneksi Firebase diputus. Data tetap aman tersimpan di browser.");
+        }
+
+        // =========================================================================
+        // 0C. SISTEM ARSIP PER SEMESTER & PER TAHUN PELAJARAN
+        // =========================================================================
+        function openCloudArchiveModal() {
+            const isAdmin = state.currentUser?.role === "admin";
+            const adminPanel = document.getElementById("fb-config-admin-panel");
+            const nonAdminNote = document.getElementById("fb-config-nonadmin-note");
+            if (adminPanel) adminPanel.classList.toggle("hidden", !isAdmin);
+            if (nonAdminNote) nonAdminNote.classList.toggle("hidden", isAdmin);
+
+            try {
+                const savedCfg = localStorage.getItem(FB_CONFIG_KEY);
+                if (savedCfg && document.getElementById("fb-config-input")) {
+                    document.getElementById("fb-config-input").value = JSON.stringify(JSON.parse(savedCfg), null, 2);
+                }
+            } catch (e) {}
+
+            const sampleCls = state.classes[0];
+            if (sampleCls) {
+                document.getElementById("arc-tahun").value = sampleCls.tahunPelajaran || "2026/2027";
+                document.getElementById("arc-semester").value = sampleCls.semester || "1 (Ganjil)";
+            }
+
+            updateCloudStatusUI();
+            renderArchiveList();
+            document.getElementById("modal-cloud-archive").classList.remove("hidden");
+            lucide.createIcons();
+        }
+
+        function createSemesterArchive() {
+            const tahun = document.getElementById("arc-tahun").value.trim() || state.classes[0]?.tahunPelajaran || "2026/2027";
+            const semester = document.getElementById("arc-semester").value;
+            const label = document.getElementById("arc-label").value.trim() || `Arsip Rapor ${semester}`;
+            const resetAfter = document.getElementById("arc-reset-after").checked;
+
+            const archiveId = `arc_${tahun.replace(/[^0-9]/g, "")}_${semester.startsWith("2") ? "genap" : "ganjil"}_${Date.now()}`;
+            const totalStudents = state.classes.reduce((acc, c) => acc + c.students.length, 0);
+
+            const archiveRecord = {
+                id: archiveId,
+                tahunPelajaran: tahun,
+                semester: semester,
+                label: label,
+                createdAt: Date.now(),
+                createdBy: state.currentUser ? state.currentUser.name : "Administrator",
+                totalStudents: totalStudents,
+                classes: JSON.parse(JSON.stringify(state.classes))
+            };
+
+            localArchives.unshift(archiveRecord);
+            saveLocalArchives();
+
+            if (fbDb && fbStatus.connected) {
+                fbDb.collection("erapor_alfirdaus_archives").doc(archiveId).set(archiveRecord).catch(() => {});
+            }
+
+            if (resetAfter && state.currentUser?.role === "admin") {
+                const nextSem = semester.startsWith("1") ? "2 (Genap)" : "1 (Ganjil)";
+                state.classes.forEach(cls => {
+                    cls.semester = nextSem;
+                    cls.notes = [];
+                    cls.locked = false;
+                    cls.students.forEach(st => {
+                        st.mapel.forEach(m => { m.nilai = ""; m.deskripsi = ""; });
+                        st.prestasi = [{ jenis: "", keterangan: "" }];
+                        st.sakit = "-";
+                        st.izin = "-";
+                        st.alpha = "-";
+                    });
+                });
+                saveState();
+                renderApp();
+            }
+
+            document.getElementById("arc-label").value = "";
+            document.getElementById("arc-reset-after").checked = false;
+            renderArchiveList();
+            lucide.createIcons();
+            toast(`Arsip "${label} (${tahun})" berhasil disimpan!`);
+        }
+
+        function renderArchiveList() {
+            const container = document.getElementById("archive-list-container");
+            const countEl = document.getElementById("arc-total-count");
+            const filterTahunSel = document.getElementById("arc-filter-tahun");
+            const filterSemSel = document.getElementById("arc-filter-semester");
+            if (!container) return;
+
+            const years = Array.from(new Set(localArchives.map(a => a.tahunPelajaran).filter(Boolean)));
+            const currentTahunFilter = filterTahunSel.value;
+            filterTahunSel.innerHTML = `<option value="">Semua Tahun Pelajaran</option>` +
+                years.map(y => `<option value="${y}" ${y === currentTahunFilter ? 'selected' : ''}>Tahun ${y}</option>`).join("");
+
+            const fTahun = filterTahunSel.value;
+            const fSem = filterSemSel.value;
+
+            const filtered = localArchives.filter(a => {
+                if (fTahun && a.tahunPelajaran !== fTahun) return false;
+                if (fSem && a.semester !== fSem) return false;
+                return true;
+            });
+
+            if (countEl) countEl.textContent = filtered.length;
+
+            if (!filtered.length) {
+                container.innerHTML = `
+                    <div class="border border-dashed border-slate-300 rounded-2xl p-6 text-center text-xs text-slate-500">
+                        Belum ada arsip semester/tahun yang tersimpan. Gunakan formulir di atas untuk mengarsipkan data rapor saat ini.
+                    </div>
+                `;
+                return;
+            }
+
+            const isAdmin = state.currentUser?.role === "admin";
+            container.innerHTML = filtered.map(arc => {
+                const dt = new Date(arc.createdAt || Date.now());
+                const dateStr = dt.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+                return `
+                <div class="bg-white border border-slate-200 hover:border-sky-300 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 transition shadow-2xs">
+                    <div class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-indigo-100 text-indigo-800">${arc.tahunPelajaran}</span>
+                            <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-teal-100 text-teal-800">Sem ${arc.semester}</span>
+                            <span class="font-bold text-xs sm:text-sm text-slate-900">${arc.label}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-500">
+                            Total ${arc.totalStudents || 120} siswa (6 kelas) • Diarsipkan oleh <strong>${arc.createdBy || 'Admin'}</strong> pada ${dateStr}
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button onclick="downloadArchiveExcel('${arc.id}')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition" title="Unduh Leger Excel Lengkap dari Arsip Ini">
+                            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Unduh Excel
+                        </button>
+                        ${isAdmin ? `
+                        <button onclick="restoreFromArchive('${arc.id}')" class="bg-sky-600 hover:bg-sky-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition" title="Muat Ulang Data Arsip ke Ruang Kerja">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Buka / Pulihkan
+                        </button>
+                        <button onclick="deleteArchive('${arc.id}')" class="text-rose-500 hover:text-rose-700 p-1.5 rounded-xl hover:bg-rose-50 transition" title="Hapus Arsip">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>` : ''}
+                    </div>
+                </div>
+                `;
+            }).join("");
+        }
+
+        function restoreFromArchive(archiveId) {
+            if (state.currentUser?.role !== "admin") return;
+            const arc = localArchives.find(a => a.id === archiveId);
+            if (!arc || !Array.isArray(arc.classes)) return;
+
+            // Simpan backup otomatis sebelum menimpa
+            const autoGuardId = `arc_autobackup_${Date.now()}`;
+            localArchives.unshift({
+                id: autoGuardId,
+                tahunPelajaran: state.classes[0]?.tahunPelajaran || "2026/2027",
+                semester: state.classes[0]?.semester || "1 (Ganjil)",
+                label: "Cadangan Otomatis Sebelum Pulihkan Arsip",
+                createdAt: Date.now(),
+                createdBy: state.currentUser.name,
+                totalStudents: state.classes.reduce((acc, c) => acc + c.students.length, 0),
+                classes: JSON.parse(JSON.stringify(state.classes))
+            });
+
+            state.classes = JSON.parse(JSON.stringify(arc.classes));
+            state.activeStudentIdx = 0;
+            saveLocalArchives();
+            saveState();
+            closeModal("modal-cloud-archive");
+            renderApp();
+            lucide.createIcons();
+            toast(`Arsip "${arc.label} (${arc.tahunPelajaran})" berhasil dimuat!`);
+        }
+
+        function downloadArchiveExcel(archiveId) {
+            const arc = localArchives.find(a => a.id === archiveId);
+            if (!arc || !Array.isArray(arc.classes)) return;
+            const wb = XLSX.utils.book_new();
+            arc.classes.forEach(cls => {
+                const mapels = cls.students[0]?.mapel.map(m => m.nama) || [];
+                const rows = [
+                    [`ARSIP LEGER ${cls.title.toUpperCase()} - TAHUN ${arc.tahunPelajaran} SEMESTER ${arc.semester}`],
+                    ["No", "NIS", "Nama Peserta Didik", ...mapels],
+                    ...cls.students.map((st, i) => [i + 1, st.nis, st.nama, ...st.mapel.map(m => m.nilai !== "" ? Number(m.nilai) : "")])
+                ];
+                const ws = XLSX.utils.aoa_to_sheet(rows);
+                XLSX.utils.book_append_sheet(wb, ws, cls.title.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 30));
+            });
+            XLSX.writeFile(wb, `Arsip_E_Rapor_${arc.tahunPelajaran.replace(/\//g, "-")}_${arc.semester.replace(/\s+/g, "_")}.xlsx`);
+            toast("File Excel Arsip 6 Kelas berhasil diunduh!");
+        }
+
+        function deleteArchive(archiveId) {
+            if (state.currentUser?.role !== "admin") return;
+            localArchives = localArchives.filter(a => a.id !== archiveId);
+            saveLocalArchives();
+            if (fbDb && fbStatus.connected) {
+                fbDb.collection("erapor_alfirdaus_archives").doc(archiveId).delete().catch(() => {});
+            }
+            renderArchiveList();
+            lucide.createIcons();
+            toast("Arsip dihapus.");
         }
 
         // =========================================================================
@@ -3380,7 +4037,12 @@
             setTimeout(() => el.classList.add("translate-y-20", "opacity-0"), 2500);
         }
 
-        window.addEventListener("DOMContentLoaded", () => { renderApp(); initSidebarResizer(); });
+        window.addEventListener("DOMContentLoaded", () => {
+            renderApp();
+            initSidebarResizer();
+            // Inisialisasi Firebase di background agar halaman terbuka instan (fast loading)
+            setTimeout(initFirebaseFromStoredConfig, 50);
+        });
     </script>
 </body>
 </html>
